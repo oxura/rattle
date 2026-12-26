@@ -8,6 +8,7 @@ that `prove` refuses, an attribute that only looks like a claim). No compiler is
 Run: python3 -m unittest discover -s tests -v
 """
 
+import errno
 import hashlib
 import json
 import os
@@ -17,7 +18,7 @@ import time
 import unittest
 from pathlib import Path
 
-from test_cargo_rattle import cargo_rattle, run_cargo_rattle
+from test_cargo_rattle import cargo_rattle, make_package, run_cargo_rattle
 from test_build import make_compiler
 from test_prove import Exec, ProveBase, make_kit, seal
 from unittest import mock
@@ -384,6 +385,53 @@ class StatusTests(ProveBase):
         path = self.edit("src/main.rt", "#[total]\nfn main() { loop {} }\nfn quiet() {}\n")
         self.assertLess(path.stat().st_mtime_ns, verdict_time)
         self.assert_unproved("`src/main.rt` of the crate `app` changed after the proof")
+
+    def test_a_notice_beside_the_source_is_added_changed_or_removed(self):
+        self.stand()
+        # An older `prove` left the same record even if notice.txt was already there.
+        notice = self.edit("src/notice.txt", "hello")
+        self.assert_unproved("`src/notice.txt` of the crate `app` was added")
+        self.verdict()
+        self.assertEqual(self.states()["app::main"], "proved")
+        self.edit("src/notice.txt", "world")  # same size and time
+        self.assert_unproved("`src/notice.txt` of the crate `app` changed")
+        notice.unlink()
+        self.assert_unproved("`src/notice.txt` of the crate `app` was removed")
+
+    def test_data_of_a_package_by_path_counts_only_for_the_program_that_uses_it(self):
+        icon = make_package(self.work / "base", name="base") / "src/images/icon"
+        icon.parent.mkdir()
+        icon.write_bytes(b"\0\xff")
+        self.edit("Rattle.json", json.dumps({
+            "name": "app", "version": "0.1.0",
+            "packages": {"base": {"path": "../base", "version": "0.1.0"}},
+            "crates": {"app": {"path": ".", "deps": ["std", "base"]},
+                       "other": {"path": "other", "deps": ["std"]}}}))
+        self.edit("src/main.rt", "#[total]\nfn main() {}\n")
+        self.edit("other/src/main.rt", "#[total]\nfn main() {}\n")
+        self.verdict()
+        self.assertEqual(self.states(), {"app::main": "proved", "other::main": "proved"})
+        files = self.stored_record()["programs"]["app"]["files"]
+        self.assertEqual(files.get("base:src/images/icon"), hashlib.sha256(b"\0\xff").hexdigest())
+        icon.write_bytes(b"\0\xfe")
+        self.assertEqual(self.states(), {"app::main": "unproved", "other::main": "proved"})
+        self.assertIn("`src/images/icon` of the crate `base` changed", self.status())
+
+    @unittest.skipUnless(hasattr(os, "geteuid") and os.geteuid() != 0, "needs an ordinary POSIX user")
+    def test_a_file_or_folder_that_cannot_be_read_does_not_count_as_unchanged(self):
+        notice = self.edit("src/notice.txt", "hello")
+        self.stand()
+        folder = self.dir / "src/private"
+        folder.mkdir()  # nothing in the record would give away a skipped folder
+        for path in (notice, folder):
+            with self.subTest(path=path):
+                mode = path.stat().st_mode
+                path.chmod(0)
+                try:
+                    report = self.assert_unproved(path.name)
+                    self.assertIn(os.strerror(errno.EACCES), report["crates"][-1]["why"])
+                finally:
+                    path.chmod(mode)
 
     def test_an_edit_in_the_same_tick_as_the_verdict_is_unproved(self):
         self.stand()

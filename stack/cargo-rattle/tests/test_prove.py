@@ -596,11 +596,35 @@ class Hardening(ProveBase):
         pkg = self.two_files()
         write(pkg / "crates/sift/extra.rt", "fn g() {}\n")
         write(pkg / "crates/sift/notes.antt", "-- x\n")
-        write(pkg / "crates/sift/src/data.txt", "text that a `crates.bzl` package would not have\n")
+        write(pkg / "crates/sift/src/data.txt", "hello\n")
+        data = pkg / "crates/sift/src/images/icon"
+        data.parent.mkdir()
+        data.write_bytes(b"\x00\xff")
         self.assertEqual(self.prove(pkg)[0], 0)
-        copied = {p.relative_to(pkg / "target/prove/in/sift").as_posix()
-                  for p in (pkg / "target/prove/in/sift").rglob("*") if p.is_file()}
-        self.assertEqual(copied, {"src/lib.rt", "specs/Lib.antt", "proofs/Lib.antt"})
+        snapshot = pkg / "target/prove/in/sift"
+        copied = {p.relative_to(snapshot).as_posix() for p in snapshot.rglob("*") if p.is_file()}
+        self.assertEqual(copied, {"src/lib.rt", "src/data.txt", "src/images/icon", "specs/Lib.antt", "proofs/Lib.antt"})
+        self.assertEqual((snapshot / "src/images/icon").read_bytes(), data.read_bytes())
+
+    def test_an_included_file_saved_between_steps_invalidates_the_verdict(self):
+        pkg = self.package(self.work / "p", {"app": ("bin", ["std"], {"src/notice.txt": "hello"})})
+        notice = pkg / "crates/app/src/notice.txt"
+        before = notice.stat()
+        snapshot = pkg / "target/prove/in/app/src/notice.txt"
+
+        def save(number):
+            if number == 1:
+                notice.write_bytes(b"world")
+                os.utime(notice, ns=(before.st_atime_ns, before.st_mtime_ns))
+            self.assertTrue(snapshot.is_file(), snapshot)
+            self.assertEqual(snapshot.read_bytes(), b"hello")
+
+        self.exec.after = save
+        status, _, err = self.prove(pkg)
+        self.assertEqual(status, 4, err)
+        self.assertIn("src/notice.txt changed while the proof ran", err)
+        self.assertFalse((pkg / "target/prove/bin/app").exists())
+        self.assertFalse((pkg / "target/prove/record.json").exists())
 
     def test_a_file_for_bazel_is_refused(self):
         for name in ("src/BUILD.bazel", "src/build", "specs/MODULE.bazel", "proofs/x.bzl", "src/sub/WORKSPACE"):

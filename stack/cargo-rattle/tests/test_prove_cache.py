@@ -630,6 +630,29 @@ fn main() {
     }
 
 
+def notice(text):
+    """The contract says that the notice starts with 'h' (byte 104)."""
+    return {
+        "Rattle.json": manifest("notice"), ".gitignore": "target/\n",
+        "src/notice.txt": text,
+        "src/main.rt": HEAD + """const NOTICE: &str = include_str!("notice.txt");
+
+#[total]
+pub fn first_byte() -> u8
+    ensures { result ≡ 104 }
+{
+    NOTICE.as_bytes()[0]
+}
+
+#[unconfined]
+fn main() {
+    println!("{} {}", NOTICE, first_byte());
+}
+""",
+        "proofs/Lib.antt": AUTO,
+    }
+
+
 def many(count=60, edit=None, variant=0, per=20):
     """`count` small functions in modules of `per`, as the generator of #16 makes them; function `edit` has a
     line more. Every third of ten calls the one three before it."""
@@ -850,6 +873,9 @@ class Real(unittest.TestCase):
 
     def test_a_changed_constant_makes_the_function_that_rests_on_it_refused(self):
         self.refused_after(constants(), constants(limit="1000"), "constants", "cap")
+
+    def test_a_change_to_the_included_file_alone_can_break_a_contract(self):
+        self.refused_after(notice("hello"), notice("world"), "notice", "first_byte")
 
     def test_a_broken_body_among_many_proved_ones_is_refused(self):
         before = many()
