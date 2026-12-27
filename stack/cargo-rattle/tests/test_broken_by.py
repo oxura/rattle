@@ -192,6 +192,23 @@ class Reading(unittest.TestCase):
         # a loop's variable has the name too, so the name decides
         self.assertEqual(read("now.old = 1", ["known.args.now.old", "known.loop-i.old"]), [("now.old", "loop")])
 
+    def test_loop_and_argument_with_the_same_field(self):
+        start = "all that is known holds, and the goal fails, at "
+        notes = [start + "now.i = 9, loop-i.i = 10",
+                 "Take `known.args.now.i` = `9`, `known.loop-i.i` = `10`: the hypotheses hold, and the goal fails"]
+        self.assertEqual(cargo_rattle._bb_read(notes)[0], [
+            (None, "now.i", "arg", 9), (None, "loop-i.i", "loop", 10)])
+        # A loop variable returned as-is gets the same alias as in the clause.
+        message = "⟦result ≡ now.i⟧ where now = args.now, result = loop-i.i"
+        notes[0] = start + "now.i = 9, result = 10"
+        self.assertEqual(cargo_rattle._bb_read(notes, message)[0], [
+            (None, "now.i", "arg", 9), (None, "result", "step", 10)])
+        self.assertEqual(cargo_rattle._bb_read([start + "n = 9, now.i = 10"], message)[0], [
+            (None, "n", "arg", 9), (None, "now.i", "loop", 10)])
+        # The note can give the length of one list and the contents of the other.
+        self.assertEqual(cargo_rattle._bb_read([start + "now.buf = [1, 2], loop-j.buf.len() = 3"])[0], [
+            (None, "now.buf", "arg", "[1, 2]"), (None, "loop-j.buf.len()", "loop", 3)])
+
     def test_names_that_have_no_name_of_the_users_are_dropped(self):
         name = cargo_rattle._bb_name
         self.assertEqual(name("known.args.a"), ("arg", "a"))

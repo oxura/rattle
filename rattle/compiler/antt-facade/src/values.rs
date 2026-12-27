@@ -39,8 +39,17 @@ pub(crate) fn line(error: &ElabError) -> Option<String> {
     rows.sort_by_key(|it| it.rank);
 
     let mut shown = Vec::new();
-    for Row { of, part, value, .. } in rows {
-        let row = format!("{of}{part} = {value}");
+    for Row { rank, of, part, value } in &rows {
+        // Keep the loop's name when `now.i` already names a field of the argument `now`.
+        // Shorten only after matching list elements to their own whole lists.
+        let row = if *rank == Rank::Loop
+            && let Some((_, path)) = of.split_once('.')
+            && !rows.iter().any(|r| r.rank == Rank::Argument && r.of.strip_prefix("now.") == Some(path))
+        {
+            format!("now.{path}{part} = {value}")
+        } else {
+            format!("{of}{part} = {value}")
+        };
         if !shown.contains(&row) {
             shown.push(row);
         }
@@ -139,7 +148,7 @@ fn name_of(term: &Term, mut id: NodeId) -> Option<(Rank, String)> {
             ("args", [name, rest @ ..]) => (Rank::Argument, name.to_string(), rest),
             ("args" | "target" | "this-call", _) => return None,
             (name, _) if name.ends_with("-initial") => return None,
-            _ => (Rank::Loop, format!("now.{name}"), rest),
+            _ => (Rank::Loop, format!("{step}.{name}"), rest),
         },
         (KNOWN, [step, rest @ ..]) => (Rank::Step, step.to_string(), rest),
         // antt calls the variables so that nobody named.

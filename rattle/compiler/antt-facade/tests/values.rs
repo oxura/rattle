@@ -246,6 +246,18 @@ fn keeps_every_field_of_an_author() {
     assert_eq!(values(&errors), expected, "{errors:#?}");
 }
 
+/// These are different terms, even when the values happen to agree.
+#[test]
+fn keeps_the_loop_apart_from_an_argument_named_now() {
+    let args = "now : record {i : ℕ}";
+    let facts = "; loop-i : record {i : ℕ}; start : args.now.i ≡ 9; end : loop-i.i ≡ 10";
+    let distinct = goal(args, facts, "known.args.now.i ≡ known.loop-i.i");
+    let equal = goal(args, &facts.replace("10", "9"), "known.args.now.i < known.loop-i.i");
+    let errors = refusals("loop_and_argument", &[&distinct, &equal], false);
+    let expected = [Some("now.i = 9, loop-i.i = 10"), Some("now.i = 9, loop-i.i = 9")];
+    assert_eq!(values(&errors), expected, "{errors:#?}");
+}
+
 /// A constructor is told by its own name, also where another in sight has that name too.
 #[test]
 fn says_the_constructor_and_not_its_type() {

@@ -74,6 +74,10 @@ on them. The build checks each index, sum, division and shift as it runs, so on 
 `outcome` is `"panicked"`, and `returned`, `clause` and `holds` are `null`.
 When `holds` is `true` the values are no run of the program: the facts lack something that the code never does.
 
+A loop variable `i` normally reads `now.i`. If a field of an argument is already called `now.i` in the same
+finding, the loop variable keeps its name from the goal, for example `loop-i.i`. The groups are `arg` and `loop`.
+If that path is the value returned, the goal calls it `result` instead (`step`), as in the clause.
+
 ## The last line
 
 `verdict` is `"proved"`, `"refused"` (a step failed: goals or errors came before), `"timed_out"` (a step ran for

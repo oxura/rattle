@@ -10990,18 +10990,32 @@ def _bb_groups(notes):
     return {name: next(iter(of)) for name, of in groups.items() if len(of) == 1}
 
 
-def _bb_checked(note, groups):
+def _bb_checked(note, groups, message):
     """The values that the compiler says in the user's names, as `_bb_read` gives them, but with no prover's term.
     A value is a number, or the text of any other. None if the note has no such values. `groups` is of `_bb_groups`."""
     if not note.startswith(_BB_CHECKED):
         return None
     out = []
-    for part in _bb_split(note[len(_BB_CHECKED):]):
+    parts = _bb_split(note[len(_BB_CHECKED):])
+    # The compiler keeps `loop-i.i` instead of `now.i` when the latter is an argument field.
+    arguments = {"now." + _BB_PART.sub("", part.partition(" = ")[0]).partition(".")[2]
+                 for part in parts if part.startswith("loop-")}
+    # For a direct return the prover calls that same path `result` (with_result_named in answers.rt).
+    if any(part.startswith("result = ") for part in parts):
+        alias = re.search(r"(?:⟧ where |, )result = loop-[\w'-]+\.([\w'.-]+)$", message)
+        if alias:
+            arguments.add("now." + alias[1])
+    for part in parts:
         name, equals, value = part.partition(" = ")
         if not equals or not _BB_CHECKED_NAME.fullmatch(name):
             return None
-        known = groups.get(_BB_PART.sub("", name))
-        if known is not None:
+        base = _BB_PART.sub("", name)
+        known = groups.get(base)
+        if name.startswith("loop-"):
+            group = "loop"
+        elif base in arguments:
+            group = "arg"
+        elif known is not None:
             group = known
         elif name.startswith("now."):
             group = "loop"
@@ -11018,12 +11032,12 @@ def _bb_number(value):
     return {"true": 1, "false": 0}.get(value, value if isinstance(value, int) else None)
 
 
-def _bb_read(notes):
+def _bb_read(notes, message=""):
     """(values, caveat, zero) from the notes of a goal: values is [(prover's term, user's name, group, number)]
     in the order printed; caveat says what makes them a weaker claim, or is None; zero is whether the tactic
     said that every atom that it does not list is 0. (None, None, False) if no tactic printed values."""
     groups = _bb_groups(notes)
-    checked = next(filter(None, (_bb_checked(note, groups) for note in notes)), None)
+    checked = next(filter(None, (_bb_checked(note, groups, message) for note in notes)), None)
     if checked is not None:
         return checked, None, False  # the kernel checked every fact at them
     start, taking = None, False
@@ -11397,7 +11411,7 @@ class BrokenBy:
         """The `broken_by` entry for one goal (a dict), or None."""
         if not self.enabled or goal.get("status") == "timed_out":
             return None
-        values, caveat, zero = _bb_read(goal["notes"])
+        values, caveat, zero = _bb_read(goal["notes"], goal["message"])
         if not values:
             return None
         shown = [{"name": n, "value": str(v), "prover": term, "group": g} for term, n, g, v in values]
