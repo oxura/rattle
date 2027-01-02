@@ -25,7 +25,7 @@ use crate::render;
 use base::{SourceFile, Span};
 use driver::Session;
 use std::collections::{BTreeMap, BTreeSet};
-use syntax::{Function, Item, ItemKind, List, Parameter, ParsedFile, TypeKind};
+use syntax::{Function, Item, ItemKind, List, Parameter, ParsedFile, PatternKind, TypeKind};
 
 const ALWAYS_TRUE: u8 = 1;
 const UNMET_REQUIRES: u8 = 2;
@@ -779,7 +779,8 @@ fn incompatible_bounds(
 ) -> Option<String> {
     let words = unwrapped(words);
     // Do not take a conjunct out of an implication, choice or binder.
-    if words.iter().any(|w| matches!(w.as_str(), "→" | "⊎" | "↔" | "λ" | "let" | "elim" | "where")) {
+    // A dependent pair `(x : ℕ) × P x` introduces a fresh x, not the function's parameter.
+    if words.iter().any(|w| w.contains(':') || matches!(w.as_str(), "→" | "⊎" | "↔" | "λ" | "let" | "elim" | "where")) {
         return None;
     }
     for part in split_at_top(words, "×") {
@@ -824,9 +825,13 @@ fn incompatible_bounds(
 fn unsigned_parameter(function: Function<'_>, source: &SourceFile, name: &str) -> bool {
     let params = function.parameters();
     for i in 0..params.len() {
-        if let Parameter::Pattern { pattern, ty: Some(ty), .. } = params.element(i)
-            && source.find_snippet(0, pattern.span()).unwrap_or("").trim() == name
-        {
+        let Parameter::Pattern { pattern, ty: Some(ty), .. } = params.element(i) else { continue };
+        let ident = match pattern.kind() {
+            PatternKind::Path(path) => path.as_ident(),
+            PatternKind::Binding { name, .. } => Some(name),
+            _ => None,
+        };
+        if ident.is_some_and(|id| id.as_str() == name) {
             return matches!(source.find_snippet(0, ty.span()).unwrap_or("").trim(),
                 "u8" | "u16" | "u32" | "u64" | "u128" | "usize");
         }
