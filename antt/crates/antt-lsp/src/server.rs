@@ -629,18 +629,35 @@ impl<'f> Server<'f> {
         let Some(front) = self.front_ends.iter().find(|f| f.handles(&path, text)) else {
             return Ok(Value::Null);
         };
+        // A document URI is the client's key, not a unique spelling of its file.
+        // Decode each open URI once, and use the same lookup for the text and the reply.
+        let mut opened = HashMap::new();
+        for (key, document) in &self.docs {
+            let file = crate::references::absolute(&uri_to_path(key));
+            if opened.insert(file, (key.as_str(), document)).is_some() {
+                return Err((REQUEST_FAILED, "multiple open URIs for one file".to_owned()));
+            }
+        }
+        let by_path = |file: &str| opened.get(&crate::references::absolute(file)).copied();
         let mut locations = Vec::new();
         crate::references::visit(
             *front, &path, text, at, include,
-            |file| self.docs.get(&path_to_uri(file)).map(|d| d.index.text()),
+            |file| by_path(file).map(|(_, d)| d.index.text()),
             |file, source, spans| {
-                let file_uri = if file == path { uri.to_owned() } else { path_to_uri(file) };
-                let idx = LineIndex::new(source);
+                let (encoded, positions);
+                let (file_uri, idx) = match by_path(file) {
+                    Some((key, document)) => (key, &document.index),
+                    None => {
+                        encoded = path_to_uri(file);
+                        positions = LineIndex::new(source);
+                        (encoded.as_str(), &positions)
+                    }
+                };
                 for span in spans {
                     locations.push(json!({"uri": file_uri, "range": idx.range_json(span.start as usize, span.end as usize)}));
                 }
             },
-        ).map_err(|why| (-32803, why))?;
+        ).map_err(|why| (REQUEST_FAILED, why))?;
         Ok(Value::Array(locations))
     }
 

@@ -8,7 +8,7 @@ use antt_ide::{Analysis, DefSite, FrontEnd, Span, TokenKind};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-fn absolute(path: &str) -> PathBuf {
+pub(super) fn absolute(path: &str) -> PathBuf {
     std::path::absolute(path).unwrap_or_else(|_| PathBuf::from(path))
 }
 

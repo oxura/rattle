@@ -18,7 +18,7 @@ fn references_follow_the_binding_across_a_rename_but_not_a_namesake() {
         std::fs::write(&b, defs).unwrap();
         let source = "pub mod A\npub mod B\nfrom scratch.A use N, z, f as other\ng : N → N\ng 𝑥 = other 𝑥\nzero : N\nzero = z\n";
         std::fs::write(&root, source).unwrap();
-        let uri = common::file_uri(&root);
+        let uri = common::file_uri(&root).replacen("file://", "file:", 1);
         let surface = antt_elab::ide::Surface::on_stack(stack);
         let fronts: [&dyn antt_ide::FrontEnd; 1] = [&surface];
         let mut server = antt_lsp::Server::new(&fronts);
@@ -85,9 +85,24 @@ fn references_follow_the_binding_across_a_rename_but_not_a_namesake() {
             updated[0]["result"].as_array().unwrap().len(),
             from_a.len() + 1
         );
-        // Imports see the saved declaration. Never use those offsets for a newer open document.
+        let a_uri = common::file_uri(&a).replacen("file://", "file://localhost", 1);
         server.handle(json!({"method":"textDocument/didOpen","params":{
-            "textDocument":{"uri":common::file_uri(&a),"languageId":"antt","version":1,"text":format!("-- moved\n{defs}")}}}));
+            "textDocument":{"uri":a_uri,"languageId":"antt","version":1,"text":defs}}}));
+        let uses = server.handle(json!({"method":"textDocument/references","id":4,"params":{
+            "textDocument":{"uri":a_uri}, "position":{"line":2,"character":4},
+            "context":{"includeDeclaration":true}}}));
+        let uses = uses[0]["result"].as_array().unwrap();
+        // The extra use exists only in the unsaved file:/ buffer. The result must keep that URI.
+        assert_eq!(
+            uses.iter()
+                .filter(|v| v["uri"] == uri && v["range"]["start"]["line"] == 4)
+                .count(),
+            2
+        );
+        assert!(uses.iter().any(|v| v["uri"] == a_uri));
+        // Imports see the saved declaration. Never use those offsets for a newer open document.
+        server.handle(json!({"method":"textDocument/didChange","params":{
+            "textDocument":{"uri":a_uri,"version":2},"contentChanges":[{"text":format!("-- moved\n{defs}")}]}}));
         let refused = server.handle(ask());
         assert_eq!(refused[0]["error"]["code"], -32803, "{refused:?}");
         for arg in ["Lib.antt", "Lib.antt:5:7-5:12"] {
