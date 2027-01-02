@@ -27,9 +27,9 @@
 
 mod framing;
 pub mod info;
-pub mod references;
 mod position;
 mod printable;
+pub mod references;
 pub mod server;
 
 pub use framing::{read_message, write_message};
