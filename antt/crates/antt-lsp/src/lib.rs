@@ -1,5 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by the Rattle Foundation contributors, 2027.
 
 //! `antt lsp`: the Language Server Protocol over stdio (`docs/tooling.md`). This crate is the
 //! protocol side only — message framing, the request loop, the open-document store, position
@@ -26,6 +27,7 @@
 
 mod framing;
 pub mod info;
+pub mod references;
 mod position;
 mod printable;
 pub mod server;
