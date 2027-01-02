@@ -95,6 +95,12 @@ class Probe:
 
 
 class Reading(unittest.TestCase):
+    def test_the_raw_witness_keeps_an_argument_or_step_the_summary_cannot_print(self):
+        end = ": the hypotheses hold, and the goal fails, since `p` does not hold"
+        for extra in ("`known.args.s` = `Rattle.app.types.Line 1`", "`known.loop-i.i` = `idx`",
+                      "`known.if-x.value` = `opaque`", "`known.if-y.value` = `2`, `known.if-z.value` = `3`"):
+            note = "Take `known.args.a` = `0`, " + extra + end
+            self.assertEqual(cargo_rattle._bb_repeated([note]), set(), extra)
     def test_false_conjunct_uses_the_binding_of_result_not_a_similar_name(self):
         values = [("known.args.a", "a", "arg", 0), ("known.args.b", "b", "arg", 1),
                   ("known.if-a-b.value", "value", "step", 1)]

@@ -18331,6 +18331,14 @@ def _bb_repeated(notes):
                 report = " ".join(notes[start:i + 1])
                 if re.fullmatch(r"Take (?:`[^`]+` = (?:`[^`]+`|-?\d+),? )*`[^`]+` = (?:`[^`]+`|-?\d+)"
                                 r":? the hypotheses hold, and the goal fails, since `[^`]+` does not hold", report):
+                    # Without the compiler's checked witness, `_bb_read` can only show
+                    # named numbers. A term that was dropped (or that shares another's
+                    # display name) is evidence the reader still needs.
+                    if not skip:
+                        values, _, _ = _bb_read(notes)
+                        shown = {term for term, _, _, _ in values or ()}
+                        if any(term not in shown for term, _ in _BB_PAIR.findall(report)):
+                            return set()
                     skip.update(range(start, i + 1))
                 break
     return skip

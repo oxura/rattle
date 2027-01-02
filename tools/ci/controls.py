@@ -2941,6 +2941,7 @@ COPY = [CI.rstrip("/"), "rattle/reference/stage0/stage0.sh", "rattle/reference/a
 
 
 COPY.append("stack/proof_controls.py")
+COPY.append("rattle/tests/prover/open_goals.rt")    # test_broken_by.OpenGoals runs it with the compiler
 COPY.append("tools/incremental")    # test_red.py gives red.py's arguments to the parser of build.py
 COPY.append("rattle/tests/programs/library_variants.sh")    # test_variant_edits.py runs its `refuses`
 # test_bazel_select.py asks that what the selection's queries name is there
