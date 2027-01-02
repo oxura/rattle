@@ -66,7 +66,7 @@ fn close(left: &str, right: &str) -> bool {
 
 impl Names {
     fn close_type(&self, name: &str, modules: &[Way]) -> Option<String> {
-        let mut found = None;
+        let mut found: Option<(Target, String)> = None;
         for binding in self.added() {
             let candidate = binding.name.as_str();
             if binding.namespace != Namespace::Types || !matches!(binding.target, Target::Item(_))
@@ -77,13 +77,21 @@ impl Names {
             if let Some((_, path)) = modules.iter().find(|(module, _)| *module == binding.parent)
                 && self.visible_member(binding.parent, candidate) == Some(binding.target)
             {
-                if found.is_some() {
-                    return None;
+                // Imports can give one item several visible paths. Prefer a short one;
+                // a second item, not a second way to reach the first, is ambiguous.
+                let way = format!("{path}::{candidate}");
+                if let Some((target, best)) = &found {
+                    if *target != binding.target {
+                        return None;
+                    }
+                    if (best.len(), best.as_str()) <= (way.len(), way.as_str()) {
+                        continue;
+                    }
                 }
-                found = Some(format!("{path}::{candidate}"));
+                found = Some((binding.target, way));
             }
         }
-        found
+        found.map(|(_, path)| path)
     }
     fn visible_member(&self, module: ItemId, name: &str) -> Option<Target> {
         for namespace in NAMESPACES {

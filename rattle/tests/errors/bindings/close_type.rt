@@ -1,7 +1,7 @@
 // Copyright 2027 Rattle Foundation contributors
 // SPDX-License-Identifier: Apache-2.0
 
-struct Point;
+mod shapes { pub struct Point; }
 struct Letter;
 struct Latter;
 mod private {
@@ -16,4 +16,9 @@ fn main() {
     let _: Litter;
     let _: Secrett;
     let _: Other;
+    let _: Stonex;
 }
+
+use shapes::Point;
+mod left { pub struct Stones; }
+mod right { pub struct Stones; }

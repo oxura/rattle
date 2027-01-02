@@ -44,4 +44,10 @@ error: nothing named `Other` is in scope
 18 |     let _: Other;
    |            ^^^^^
 
-found 7 errors
+error: nothing named `Stonex` is in scope
+  --> close_type.rt:19:12
+   |
+19 |     let _: Stonex;
+   |            ^^^^^^
+
+found 8 errors
